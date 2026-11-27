@@ -10,3 +10,5 @@ data/raw_reports/*
 !data/raw_reports/.gitkeep
 venv/
 .venv/
+
+data/*.db

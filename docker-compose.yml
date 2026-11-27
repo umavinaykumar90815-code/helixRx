@@ -1,0 +1,13 @@
+services:
+  helixrx-app:
+    build: .
+    container_name: helixrx-pgx-engine
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+      - ./app:/app/app
+      - ./engine:/app/engine
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    restart: unless-stopped
