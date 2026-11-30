@@ -192,14 +192,14 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# Multi-Model Fallback Caller (Protects against 503 / 404 / 429 Demand Spikes)
+# Multi-Model Fallback Caller (Updated to gemini-3.8-flash primary cascade)
 def call_gemini_with_fallback(client, contents, system_instruction=None):
     if client is None:
         return "⚠️ Gemini API client is uninitialized. Configure GEMINI_API_KEY in environment or Streamlit secrets."
 
     candidate_models = [
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash",
         "gemini-2.5-pro"
     ]
 
@@ -230,7 +230,7 @@ def call_gemini_with_fallback(client, contents, system_instruction=None):
     )
 
 # -------------------------------------------------------------
-# VOICE-TO-CLINICAL DATA PARSER (GEMINI AUDIO + OFFLINE DEMO FALLBACK)
+# VOICE-TO-CLINICAL DATA PARSER (GEMINI 3.8 FLASH + OFFLINE FALLBACK)
 # -------------------------------------------------------------
 def parse_voice_clinical_input(audio_bytes: bytes, mime_type: str = "audio/wav", lang_hint: str = "English") -> dict:
     """
@@ -239,7 +239,7 @@ def parse_voice_clinical_input(audio_bytes: bytes, mime_type: str = "audio/wav",
     """
     api_key = get_gemini_key()
 
-    # Fallback demo voice parser when GEMINI_API_KEY is unset (e.g., local Docker without API key)
+    # Fallback demo voice parser when GEMINI_API_KEY is unset
     if not api_key or genai is None or types is None:
         return {
             "transcript": "[Demo Voice Mode - No API Key] Patient reports Type 2 Diabetes, taking Metformin 1000 mg daily, fasting blood sugar 162, postprandial 224, HbA1c 8.1%, kidney eGFR 44.",
@@ -288,10 +288,24 @@ def parse_voice_clinical_input(audio_bytes: bytes, mime_type: str = "audio/wav",
     try:
         client = genai.Client(api_key=api_key)
         audio_part = types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=[prompt, audio_part]
-        )
+        last_err = None
+        response = None
+
+        for model_name in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-pro"]:
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=[prompt, audio_part]
+                )
+                if response and response.text:
+                    break
+            except Exception as model_err:
+                last_err = model_err
+                continue
+
+        if response is None or not response.text:
+            raise last_err or RuntimeError("All candidate Gemini models failed.")
+
         raw_text = response.text.strip()
         if raw_text.startswith("```"):
             raw_text = raw_text.strip("`").replace("json", "", 1).strip()
